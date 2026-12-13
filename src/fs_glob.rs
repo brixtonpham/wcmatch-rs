@@ -17,16 +17,29 @@ fn is_magic_segment(seg: &str) -> bool {
     })
 }
 
+fn is_abs_pattern(pattern: &str) -> bool {
+    let b = pattern.as_bytes();
+    pattern.starts_with('/')
+        || (b.len() >= 3
+            && b[0].is_ascii_alphabetic()
+            && b[1] == b':'
+            && (b[2] == b'/' || b[2] == b'\\'))
+}
+
 fn static_dir_prefix(pattern: &str) -> (bool, PathBuf, usize) {
-    let is_abs = pattern.starts_with('/');
-    let trimmed = pattern.trim_start_matches('/');
-    let mut prefix = if is_abs {
-        PathBuf::from("/")
-    } else {
-        PathBuf::new()
-    };
+    let normalized = pattern.replace('\\', "/");
+    let is_abs = is_abs_pattern(&normalized);
+    let b = normalized.as_bytes();
+    let (mut prefix, rest) =
+        if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'/' {
+            (PathBuf::from(&normalized[..3]), &normalized[3..])
+        } else if normalized.starts_with('/') {
+            (PathBuf::from("/"), normalized.trim_start_matches('/'))
+        } else {
+            (PathBuf::new(), normalized.as_str())
+        };
     let mut consumed = 0usize;
-    let segs: Vec<&str> = trimmed.split('/').collect();
+    let segs: Vec<&str> = rest.split('/').collect();
     // Never consume the last segment as a directory prefix
     let limit = segs.len().saturating_sub(1);
     for &seg in &segs[..limit] {
@@ -69,7 +82,7 @@ pub fn glob_filesystem(
     }
 
     let wants_trailing_slash = raw_inc.iter().any(|p| p.ends_with('/'));
-    let all_abs = raw_inc.iter().all(|p| p.starts_with('/'));
+    let all_abs = raw_inc.iter().all(|p| is_abs_pattern(p));
     let base = match root_dir {
         Some(r) if !r.is_empty() => PathBuf::from(r),
         _ => PathBuf::from("."),

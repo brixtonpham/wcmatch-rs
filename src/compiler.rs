@@ -686,7 +686,9 @@ fn normalize_pattern_win(raw: &str) -> String {
     while let Some(c) = chars.next() {
         if c == '\\' {
             match chars.peek().copied() {
-                Some(m @ ('*' | '?' | '[' | ']' | '{' | '}' | '!' | '@' | '+' | '(' | ')')) => {
+                Some(
+                    m @ ('*' | '?' | '[' | ']' | '{' | '}' | '!' | '@' | '+' | '(' | ')' | '.'),
+                ) => {
                     chars.next();
                     out.push('\\');
                     out.push(m);
@@ -838,7 +840,9 @@ fn build_regex(pattern: &str, case_insensitive: bool) -> Result<Regex, String> {
 
 fn compile_single(raw_pat: &str, flags: MatchFlags) -> Result<(CompiledPattern, String), String> {
     let pat_owned;
-    let pat = if flags.is_forcewin() || (!flags.is_forceunix() && cfg!(windows)) {
+    let pat = if flags.is_pathname()
+        && (flags.is_forcewin() || (!flags.is_forceunix() && cfg!(windows)))
+    {
         pat_owned = normalize_pattern_win(raw_pat);
         pat_owned.as_str()
     } else {

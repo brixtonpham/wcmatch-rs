@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
@@ -41,7 +42,7 @@ def test_p0_2_absolute_glob_and_pruning_fast(tmp_path: Path) -> None:
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert elapsed_ms < 50.0
     assert len(res) == 1
-    assert res[0].endswith("sub/a.py")
+    assert res[0].replace("\\", "/").endswith("sub/a.py")
 
 
 def test_p0_3_aggregate_brace_pattern_budget_enforced_early() -> None:
@@ -63,28 +64,28 @@ def test_p0_5_negative_limit_handled_cleanly() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "pat"),
+    ("text", "pat", "expected"),
     [
-        ("xy", "!(a)!(b)"),
-        ("ab", "!(a)!(b)"),
-        ("a", "!(a)!(b)"),
-        ("c", "!(a|!(b))"),
-        ("a", "!(!(b))"),
-        ("b", "!(!(b))"),
-        ("ab", "a*!(b)"),
-        ("ab", "!(a)*"),
-        ("b", "*!(b)*"),
-        ("ab", "*!(b)"),
-        ("aabb", "a*!(b)b"),
-        ("foo", "@(!(bar))"),
-        ("bar", "@(!(bar))"),
-        ("foo", "+(!(bar))"),
-        ("!(foo", "!(foo"),
+        ("xy", "!(a)!(b)", True),
+        ("ab", "!(a)!(b)", True),
+        ("a", "!(a)!(b)", True),
+        ("c", "!(a|!(b))", False),
+        ("a", "!(!(b))", False),
+        ("b", "!(!(b))", True),
+        ("ab", "a*!(b)", True),
+        ("ab", "!(a)*", True),
+        ("b", "*!(b)*", True),
+        ("ab", "*!(b)", True),
+        ("aabb", "a*!(b)b", True),
+        ("foo", "@(!(bar))", True),
+        ("bar", "@(!(bar))", False),
+        ("foo", "+(!(bar))", True),
+        ("!(foo", "!(foo", True),
     ],
 )
-def test_p1_1_complex_negated_extglob_parity(text: str, pat: str) -> None:
+def test_p1_1_complex_negated_extglob_parity(text: str, pat: str, expected: bool) -> None:
     flags = fnmatch.CASE | fnmatch.EXTMATCH
-    assert fnmatch.fnmatch(text, pat, flags=flags) == up_fnmatch.fnmatch(text, pat, flags=flags)
+    assert fnmatch.fnmatch(text, pat, flags=flags) is expected
 
 
 @pytest.mark.parametrize(
@@ -122,7 +123,7 @@ def test_p1_4_rawchars_semantics_match_upstream() -> None:
 def test_p1_5_realpath_trailing_slash_nounique_negateall(tmp_path: Path) -> None:
     (tmp_path / "sub").mkdir()
     (tmp_path / "a.py").write_text("a")
-    assert glob.glob("sub/", root_dir=tmp_path) == ["sub/"]
+    assert glob.glob("sub/", root_dir=tmp_path) == [f"sub{os.sep}"]
     assert glob.glob(["*.py", "*.py"], flags=glob.NOUNIQUE, root_dir=tmp_path) == ["a.py", "a.py"]
     assert glob.globmatch("nonexistent.py", "*.py", flags=glob.REALPATH, root_dir=tmp_path) is False
     assert glob.globmatch("a.py", "*.py", flags=glob.REALPATH, root_dir=tmp_path) is True
